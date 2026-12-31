@@ -4,20 +4,18 @@ import pathlib
 import typing as t
 
 import yaml
-from pydantic import AnyUrl as PydanticAnyUrl
 from pydantic import (
+    AnyUrl,
     BaseModel,
     DirectoryPath,
     Field,
     FilePath,
+    HttpUrl,
     PrivateAttr,
     TypeAdapter,
-    UrlConstraints,
     constr,
     field_validator,
 )
-from pydantic import HttpUrl as PydanticHttpUrl
-from pydantic.functional_validators import AfterValidator
 from typing_extensions import Annotated
 
 from .command import Command, SafeLoader
@@ -46,6 +44,10 @@ NonEmptyString = constr(min_length=1)
 Name = constr(pattern=r"^[a-z0-9-]+$")
 
 
+#: Type for a chart dependency name/alias
+DependencyNameOrAlias = constr(pattern=r"^[a-zA-Z0-9._-]+$", max_length=250)
+
+
 #: Type for a SemVer version
 SemVerVersion = constr(
     pattern=r"^v?\d+\.\d+\.\d+(-[a-zA-Z0-9\.\-]+)?(\+[a-zA-Z0-9\.\-]+)?$"
@@ -64,22 +66,12 @@ def validate_str_as(validate_type):
     return lambda v: str(adapter.validate_python(v))
 
 
-class PydanticDataUrl(PydanticAnyUrl):
-    _constraints = UrlConstraints(allowed_schemes=["data"])
-
-
-#: Annotated string types for URLs
-AnyUrl = t.Annotated[str, AfterValidator(validate_str_as(PydanticAnyUrl))]
-HttpUrl = t.Annotated[str, AfterValidator(validate_str_as(PydanticHttpUrl))]
-DataUrl = t.Annotated[str, AfterValidator(validate_str_as(PydanticDataUrl))]
-
-
 class ChartDependency(BaseModel):
     """
     Model for a chart dependency.
     """
 
-    name: Name = Field(..., description="The name of the chart.")
+    name: DependencyNameOrAlias = Field(..., description="The name of the chart.")
     version: NonEmptyString = Field(
         ..., description="The version of the chart. Can be a SemVer range."
     )
@@ -101,7 +93,7 @@ class ChartDependency(BaseModel):
             "Each item can be a string or pair of child/parent sublist items."
         ),
     )
-    alias: t.Optional[NonEmptyString] = Field(
+    alias: t.Optional[DependencyNameOrAlias] = Field(
         None, description="Alias to be used for the chart."
     )
 
@@ -155,14 +147,14 @@ class ChartMetadata(BaseModel):
     maintainers: t.List[ChartMaintainer] = Field(
         default_factory=list, description="List of maintainers for the chart."
     )
-    icon: t.Optional[HttpUrl | DataUrl] = Field(
+    icon: t.Optional[AnyUrl] = Field(
         None, description="URL to an SVG or PNG image to be used as an icon."
     )
     app_version: t.Optional[NonEmptyString] = Field(
         None,
         alias="appVersion",
         description=(
-            "The version of the app that this chart deploys. " "SemVer is not required."
+            "The version of the app that this chart deploys. SemVer is not required."
         ),
     )
     deprecated: bool = Field(False, description="Whether this chart is deprecated.")
@@ -210,7 +202,7 @@ class Chart(ModelWithCommand):
         """
         method = getattr(self._command, command_method)
         # We only need the kwargs if the ref is not a direct reference
-        if isinstance(self.ref, (pathlib.Path, HttpUrl)):
+        if isinstance(self.ref, (HttpUrl, pathlib.Path)):
             return await method(self.ref)
         else:
             return await method(self.ref, repo=self.repo, version=self.metadata.version)
@@ -388,6 +380,7 @@ class Release(ModelWithCommand):
         reset_values: bool = False,
         reuse_values: bool = False,
         skip_crds: bool = False,
+        take_ownership: bool = False,
         timeout: t.Union[int, str, None] = None,
         wait: bool = False,
     ) -> ReleaseRevisionType:
@@ -411,6 +404,7 @@ class Release(ModelWithCommand):
                 reset_values=reset_values,
                 reuse_values=reuse_values,
                 skip_crds=skip_crds,
+                take_ownership=take_ownership,
                 timeout=timeout,
                 version=chart.metadata.version,
                 wait=wait,

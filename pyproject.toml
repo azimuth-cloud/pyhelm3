@@ -7,22 +7,21 @@ license = "Apache-2.0"
 requires-python = ">=3.10"
 dependencies = [
     "pyyaml >= 6.0.2,<7",
-    "pydantic >= 2.10.6,<3",
-    "semver >= 2.9.1,<4"
+    "pydantic >= 2.10.6",
+    "semver >= 3.0.0"
 ]
 
 [dependency-groups]
 dev = [
     "black >= 26.5.1,<26.6",
-    "hatch-vcs>=0.5.0",
     "pytest>=8.3.5,<9",
-    "pytest-asyncio>=0.25.3,<0.26",
+    "pytest-asyncio>=0.25.3",
     "ruff>=0.15.22,<0.16",
 ]
 
 [build-system]
 requires = [
-    "hatchling>=1.27",
+    "hatchling",
     "hatch-vcs"
 ]
 build-backend = "hatchling.build"

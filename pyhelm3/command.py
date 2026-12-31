@@ -540,12 +540,16 @@ class Command:
         debug: bool = False,
         dry_run: bool = False,
         force: bool = False,
+        force_replace: bool = False,
+        force_conflicts: bool = False,
         namespace: t.Optional[str] = None,
         no_hooks: bool = False,
         repo: t.Optional[str] = None,
         reset_values: bool = False,
         reuse_values: bool = False,
+        server_side: t.Optional[str] = None,
         skip_crds: bool = False,
+        take_ownership: bool = False,
         timeout: t.Union[int, str, None] = None,
         version: t.Optional[str] = None,
         wait: bool = False,
@@ -586,6 +590,10 @@ class Command:
             command.append("--dry-run")
         if force:
             command.append("--force")
+        if force_replace:
+            command.append("--force-replace")
+        if force_conflicts:
+            command.append("--force-conflicts")
         if namespace:
             command.extend(["--namespace", namespace])
         if no_hooks:
@@ -596,15 +604,32 @@ class Command:
             command.append("--reset-values")
         if reuse_values:
             command.append("--reuse-values")
+        if server_side:
+            command.append(f"--server-side={server_side}")
         if skip_crds:
             command.append("--skip-crds")
+        if take_ownership:
+            command.append("--take-ownership")
         if version:
             command.extend(["--version", version])
         if wait:
             command.extend(["--wait", "--wait-for-jobs"])
         if disable_validation:
             command.extend("--disable-openapi-validation")
-        return json.loads(await self.run(command, json.dumps(values or {}).encode()))
+
+        def prune_oci_registry_stdout(stdout: bytes) -> bytes:
+            # Starting with Helm v4.2.1 https://github.com/helm/helm/pull/32056 routed
+            # OCI registry information to stdout. https://github.com/helm/helm/pull/32217
+            # rolled this back for 'template' and 'show' but it remains for
+            # 'install'/'upgrade'. We could try skipping over lines starting with
+            # 'Pulled:' and 'Digest:' but there's also multi-line messages about
+            # remapping + to _ for OCI charts with + in their versions. So just hunt for
+            # the start of JSON
+            start_of_json = stdout.index(b"{")
+            return stdout[start_of_json:]
+
+        input = json.dumps(values or {}).encode()
+        return json.loads(prune_oci_registry_stdout(await self.run(command, input)))
 
     async def list(
         self,
@@ -1042,4 +1067,4 @@ class Command:
             shell_formatted_command, capture_output=True, check=True, shell=True
         )
         version_str = proc.stdout.decode().removeprefix("v")
-        return semver.VersionInfo.parse(version_str)
+        return semver.Version.parse(version_str)
